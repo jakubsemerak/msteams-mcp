@@ -8,7 +8,7 @@ import { httpRequest } from '../utils/http.js';
 import { CHATSVC_API, getSkypeAuthHeaders } from '../utils/api-config.js';
 import { type Result, ok } from '../types/result.js';
 import { requireMessageAuthWithConfig, getTeamsBaseUrl, getTenantId } from '../utils/auth-guards.js';
-import { stripHtml, extractLinks, buildMessageLink, extractActivityTimestamp, type ExtractedLink } from '../utils/parsers.js';
+import { parseMessageContent, buildMessageLink, extractActivityTimestamp, type ExtractedLink, type InlineImageRef } from '../utils/parsers.js';
 import { DEFAULT_ACTIVITY_LIMIT, VIRTUAL_CONVERSATION_PREFIX } from '../constants.js';
 import type { RawChatsvcMessage } from '../types/api-responses.js';
 
@@ -44,6 +44,8 @@ export interface ActivityItem {
   activityLink?: string;
   /** Links extracted from content. */
   links?: ExtractedLink[];
+  /** Images pasted into the message; view with teams_get_image. */
+  images?: InlineImageRef[];
 }
 
 /** Result of fetching the activity feed. */
@@ -204,13 +206,12 @@ export async function getActivityFeed(
 
     const activityType = detectActivityType(msg);
 
-    // Extract links before stripping HTML
-    const links = extractLinks(content);
+    const parsed = parseMessageContent(content);
 
     activities.push({
       id,
       type: activityType,
-      content: stripHtml(content),
+      content: parsed.content,
       contentType,
       sender: {
         mri: fromMri,
@@ -220,7 +221,8 @@ export async function getActivityFeed(
       conversationId,
       topic,
       activityLink,
-      links: links.length > 0 ? links : undefined,
+      links: parsed.links,
+      images: parsed.images,
     });
   }
 

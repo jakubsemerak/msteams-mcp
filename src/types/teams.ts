@@ -10,6 +10,16 @@ export interface ExtractedLink {
   contentType?: string;
 }
 
+/** An image pasted into a message, stored in the Teams image service (AMS). */
+export interface InlineImageRef {
+  /** View URL; pass to teams_get_image. */
+  url: string;
+  id?: string;
+  width?: number;
+  height?: number;
+  alt?: string;
+}
+
 export interface TeamsSearchResult {
   id: string;
   type: 'message' | 'file' | 'person';

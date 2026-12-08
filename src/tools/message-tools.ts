@@ -996,6 +996,7 @@ async function handleGetSavedMessages(
         sourceConversationId: msg.sourceConversationId,
         sourceMessageId: msg.sourceMessageId,
         messageLink: msg.messageLink,
+        images: msg.images,
       })),
     },
   };
@@ -1022,6 +1023,7 @@ async function handleGetFollowedThreads(
         sourceConversationId: thread.sourceConversationId,
         sourcePostId: thread.sourcePostId,
         messageLink: thread.messageLink,
+        images: thread.images,
       })),
     },
   };
@@ -1050,6 +1052,7 @@ async function handleGetMessage(
       isFromMe: msg.isFromMe,
       messageLink: msg.messageLink,
       links: msg.links,
+      images: msg.images,
       threadRootId: msg.threadRootId,
       isThreadReply: msg.isThreadReply,
       reactions: msg.reactions,

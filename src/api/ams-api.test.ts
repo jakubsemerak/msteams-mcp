@@ -4,14 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { httpRequest } from '../utils/http.js';
-import { requireIc3TokenAsync, getRegionConfig } from '../utils/auth-guards.js';
+import { requireIc3TokenAsync, getRegionConfig, requireMessageAuth } from '../utils/auth-guards.js';
 import { invalidateAccessToken } from '../auth/token-extractor.js';
 import { ok, err } from '../types/result.js';
 import { ErrorCode, createError } from '../types/errors.js';
-import { imageDimensions, inlineImageHtml, isAllowedAmsUrl, uploadInlineImage } from './ams-api.js';
+import { imageDimensions, inlineImageHtml, isAllowedAmsUrl, uploadInlineImage, getInlineImage } from './ams-api.js';
+import { MAX_INLINE_IMAGE_BYTES } from '../constants.js';
 
 vi.mock('../utils/http.js', () => ({ httpRequest: vi.fn() }));
-vi.mock('../utils/auth-guards.js', () => ({ requireIc3TokenAsync: vi.fn(), getRegionConfig: vi.fn() }));
+vi.mock('../utils/auth-guards.js', () => ({ requireIc3TokenAsync: vi.fn(), getRegionConfig: vi.fn(), requireMessageAuth: vi.fn() }));
 vi.mock('../auth/token-extractor.js', () => ({ invalidateAccessToken: vi.fn() }));
 
 function png(width: number, height: number): Buffer {
@@ -181,5 +182,83 @@ describe('uploadInlineImage', () => {
 
     expect(result.ok).toBe(false);
     expect(httpRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe('getInlineImage', () => {
+  const viewUrl = 'https://eu-api.asm.skype.com/v1/objects/0-neu-d7-aff05daf/views/imgo';
+  const imageResponse = (bytes: Uint8Array, contentType = 'image/jpeg') =>
+    ok({ status: 200, headers: new Headers({ 'content-type': contentType }), data: bytes });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(requireMessageAuth).mockReturnValue(ok({ skypeToken: 'skype-token', authToken: 'auth', userMri: '8:orgid:me' }) as ReturnType<typeof requireMessageAuth>);
+  });
+
+  it('downloads the preview view with the skype token as raw bytes', async () => {
+    vi.mocked(httpRequest).mockResolvedValue(imageResponse(new Uint8Array(jpeg(800, 453))));
+
+    const result = await getInlineImage(viewUrl);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value).toMatchObject({ id: '0-neu-d7-aff05daf', mimeType: 'image/jpeg', width: 800, height: 453, size: 'preview' });
+    const [url, init] = vi.mocked(httpRequest).mock.calls[0];
+    expect(url).toBe(viewUrl);
+    expect((init!.headers as Record<string, string>).Authorization).toBe('skype_token skype-token');
+    expect(init!.responseType).toBe('binary');
+  });
+
+  it('asks for the full-size view on request, whatever view the link named', async () => {
+    vi.mocked(httpRequest).mockResolvedValue(imageResponse(new Uint8Array(png(1412, 800)), 'image/png'));
+
+    const result = await getInlineImage('https://eu-api.asm.skype.com/v1/objects/0-neu-d7-aff05daf/views/imgt1', 'full');
+
+    expect(result.ok).toBe(true);
+    expect(vi.mocked(httpRequest).mock.calls[0][0]).toBe('https://eu-api.asm.skype.com/v1/objects/0-neu-d7-aff05daf/views/imgpsh_fullsize_anim');
+  });
+
+  it.each([
+    ['a non-Microsoft host', 'https://evil.example/v1/objects/abc/views/imgo'],
+    ['a look-alike host', 'https://eu-api.asm.skype.com.evil.example/v1/objects/abc/views/imgo'],
+    ['plain http', 'http://eu-api.asm.skype.com/v1/objects/abc/views/imgo'],
+    ['a path that is not an image object', 'https://eu-api.asm.skype.com/v1/users/me'],
+    ['a traversal in the object id', 'https://eu-api.asm.skype.com/v1/objects/..%2Fusers/views/imgo'],
+    ['not a URL', 'pasted image'],
+  ])('refuses %s without sending the token', async (_label, url) => {
+    const result = await getInlineImage(url);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe(ErrorCode.INVALID_INPUT);
+    expect(httpRequest).not.toHaveBeenCalled();
+  });
+
+  it.each([ErrorCode.AUTH_EXPIRED, ErrorCode.AUTH_REQUIRED])('reports %s from the image service as access denied, so no auto-login starts', async (code) => {
+    vi.mocked(httpRequest).mockResolvedValue(err(createError(code, 'HTTP 403: Forbidden')));
+
+    const result = await getInlineImage(viewUrl);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe(ErrorCode.ACCESS_DENIED);
+  });
+
+  it('rejects a response that is not an image', async () => {
+    vi.mocked(httpRequest).mockResolvedValue(imageResponse(new Uint8Array([1, 2, 3]), 'text/html'));
+
+    const result = await getInlineImage(viewUrl);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe(ErrorCode.API_ERROR);
+  });
+
+  it('refuses an image over the size limit and points to the preview', async () => {
+    vi.mocked(httpRequest).mockResolvedValue(imageResponse(new Uint8Array(MAX_INLINE_IMAGE_BYTES + 1), 'image/png'));
+
+    const result = await getInlineImage(viewUrl, 'full');
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe(ErrorCode.INVALID_INPUT);
+      expect(result.error.message).toContain('preview');
+    }
   });
 });

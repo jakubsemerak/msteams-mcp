@@ -9,9 +9,15 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { z } from 'zod';
 import type { McpError } from '../types/errors.js';
 
+/** Image returned to the MCP client as image content, base64-encoded. */
+export interface ToolImage {
+  data: string;
+  mimeType: string;
+}
+
 /** Result returned by tool handlers. */
 export type ToolResult = 
-  | { success: true; data: Record<string, unknown> }
+  | { success: true; data: Record<string, unknown>; images?: ToolImage[] }
   | { success: false; error: McpError };
 
 // Import Result type for the helper function

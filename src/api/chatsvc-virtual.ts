@@ -10,7 +10,7 @@ import { CHATSVC_API, getSkypeAuthHeaders } from '../utils/api-config.js';
 import { type Result, ok, err } from '../types/result.js';
 import { ErrorCode, createError } from '../types/errors.js';
 import { requireMessageAuthWithConfig, getTeamsBaseUrl, getTenantId } from '../utils/auth-guards.js';
-import { parseVirtualConversationMessage, type ExtractedLink } from '../utils/parsers.js';
+import { parseVirtualConversationMessage, type ExtractedLink, type InlineImageRef } from '../utils/parsers.js';
 import { SAVED_MESSAGES_ID, FOLLOWED_THREADS_ID } from '../constants.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -40,6 +40,8 @@ export interface SavedMessage {
   sourceMessageId?: string;
   messageLink?: string;
   links?: ExtractedLink[];
+  /** Images pasted into the message; view with teams_get_image. */
+  images?: InlineImageRef[];
 }
 
 /** Result of getting saved messages. */
@@ -63,6 +65,8 @@ export interface FollowedThread {
   sourcePostId?: string;
   messageLink?: string;
   links?: ExtractedLink[];
+  /** Images pasted into the post; view with teams_get_image. */
+  images?: InlineImageRef[];
 }
 
 /** Result of getting followed threads. */
@@ -90,6 +94,7 @@ interface VirtualConversationItem {
   sourceConversationId: string;
   sourceReferenceId?: string;
   messageLink?: string;
+  images?: InlineImageRef[];
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -154,6 +159,7 @@ async function fetchVirtualConversation(
       sourceConversationId: parsed.sourceConversationId,
       sourceReferenceId: parsed.sourceReferenceId,
       messageLink: parsed.messageLink,
+      images: parsed.images,
     });
   }
 

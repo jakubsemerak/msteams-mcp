@@ -11,12 +11,12 @@
 import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { httpRequest } from '../utils/http.js';
-import { requireIc3TokenAsync, getRegionConfig } from '../utils/auth-guards.js';
+import { requireIc3TokenAsync, getRegionConfig, requireMessageAuth } from '../utils/auth-guards.js';
 import { invalidateAccessToken } from '../auth/token-extractor.js';
 import { escapeHtmlChars } from '../utils/parsers.js';
 import { ErrorCode, createError, type McpError } from '../types/errors.js';
 import { type Result, ok, err } from '../types/result.js';
-import { AMS_CLIENT_HEADERS, INLINE_IMAGE_MAX_HEIGHT } from '../constants.js';
+import { AMS_CLIENT_HEADERS, INLINE_IMAGE_MAX_HEIGHT, INLINE_IMAGE_VIEWS, MAX_INLINE_IMAGE_BYTES } from '../constants.js';
 
 /** An uploaded inline image, ready to embed in a message. */
 export interface InlineImage {
@@ -141,4 +141,58 @@ export async function uploadInlineImage(filePath: string, conversationId: string
     if (auth.error) return err(auth.error);
   }
   return err(createError(ErrorCode.API_ERROR, 'The Teams image service rejected the IC3 token twice.', { retryable: true }));
+}
+
+/** A pasted image downloaded from AMS. */
+export interface DownloadedInlineImage {
+  id: string;
+  size: keyof typeof INLINE_IMAGE_VIEWS;
+  mimeType: string;
+  bytes: Uint8Array;
+  width?: number;
+  height?: number;
+}
+
+/**
+ * Downloads an image pasted into a message, given its AMS view URL. The URL is
+ * rebuilt from the host and object id only, so the skype token never leaves AMS.
+ * Auth failures are never returned as AUTH_EXPIRED/AUTH_REQUIRED.
+ */
+export async function getInlineImage(viewUrl: string, size: keyof typeof INLINE_IMAGE_VIEWS = 'preview'): Promise<Result<DownloadedInlineImage>> {
+  let parsed: URL;
+  try {
+    parsed = new URL(viewUrl);
+  } catch {
+    return err(createError(ErrorCode.INVALID_INPUT, `Not an image URL: ${viewUrl}. Use the url of an entry in a message's images.`, { retryable: false }));
+  }
+  const id = parsed.pathname.match(/^\/v1\/objects\/([A-Za-z0-9-]+)(?:\/views\/[A-Za-z0-9_]+)?\/?$/)?.[1];
+  if (!isAllowedAmsUrl(viewUrl) || !id) {
+    return err(createError(ErrorCode.INVALID_INPUT, `Not a Teams pasted-image URL: ${viewUrl}. Use the url of an entry in a message's images.`, { retryable: false }));
+  }
+
+  const auth = requireMessageAuth();
+  if (!auth.ok) return auth;
+
+  const response = await httpRequest<Uint8Array>(`${parsed.origin}/v1/objects/${id}/views/${INLINE_IMAGE_VIEWS[size]}`, {
+    method: 'GET',
+    headers: { Authorization: `skype_token ${auth.value.skypeToken}` },
+    responseType: 'binary',
+  });
+  if (!response.ok) {
+    const code = response.error.code;
+    if (code === ErrorCode.AUTH_EXPIRED || code === ErrorCode.AUTH_REQUIRED) {
+      return err(createError(ErrorCode.ACCESS_DENIED, `The Teams image service refused the image: ${response.error.message}. You may not be a member of the conversation it was posted in.`, { retryable: false }));
+    }
+    return response;
+  }
+
+  const mimeType = (response.value.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+  if (!mimeType.startsWith('image/')) {
+    return err(createError(ErrorCode.API_ERROR, `The Teams image service returned ${mimeType || 'no content type'} instead of an image.`));
+  }
+  const bytes = response.value.data;
+  if (bytes.byteLength > MAX_INLINE_IMAGE_BYTES) {
+    return err(createError(ErrorCode.INVALID_INPUT, `The image is ${bytes.byteLength} bytes, over the ${MAX_INLINE_IMAGE_BYTES}-byte limit. Ask for the preview size instead.`, { retryable: false }));
+  }
+  return ok({ id, size, mimeType, bytes, ...imageDimensions(bytes) });
 }

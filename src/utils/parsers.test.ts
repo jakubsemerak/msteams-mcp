@@ -9,6 +9,7 @@ import { describe, it, expect } from 'vitest';
 import {
   stripHtml,
   extractLinks,
+  parseMessageContent,
   buildMessageLink,
   getConversationType,
   extractMessageTimestamp,
@@ -1742,5 +1743,51 @@ describe('parseTeamsMessageUrl', () => {
 
   it('returns null when the channel id segment is empty', () => {
     expect(parseTeamsMessageUrl('https://teams.microsoft.com/l/message//170')).toBeNull();
+  });
+});
+
+describe('parseMessageContent', () => {
+  const amsImage = (id: string, extra = '') =>
+    `<img src="https://eu-api.asm.skype.com/v1/objects/${id}/views/imgo" itemtype="http://schema.skype.com/AMSImage" itemscope="png" width="1412" height="800" alt="obr\u00e1zek" id="x_${id}" itemid="${id}"${extra}>`;
+
+  it('lists a pasted image and marks where it sat in the text', () => {
+    const html = `<p>${amsImage('0-neu-d7-aff05daf')}</p>\r\n<p>myslím si, že se to dá aplikovat</p>`;
+    expect(parseMessageContent(html)).toEqual({
+      content: '[image 1] myslím si, že se to dá aplikovat',
+      images: [{
+        url: 'https://eu-api.asm.skype.com/v1/objects/0-neu-d7-aff05daf/views/imgo',
+        id: '0-neu-d7-aff05daf',
+        width: 1412,
+        height: 800,
+        alt: 'obrázek',
+      }],
+    });
+  });
+
+  it('keeps an image-only message visible', () => {
+    const result = parseMessageContent(`<p>${amsImage('a1')}</p>`);
+    expect(result.content).toBe('[image 1]');
+    expect(result.images).toHaveLength(1);
+  });
+
+  it('numbers several images in order and accepts any attribute order', () => {
+    const reordered = '<img itemid="b2" itemtype="http://schema.skype.com/AMSImage" src="https://eu-api.asm.skype.com/v1/objects/b2/views/imgo">';
+    const result = parseMessageContent(`<p>first ${amsImage('a1')} then ${reordered}</p>`);
+    expect(result.content).toBe('first [image 1] then [image 2]');
+    expect(result.images?.map(image => image.id)).toEqual(['a1', 'b2']);
+  });
+
+  it('leaves emoji and other non-AMS images out', () => {
+    const emoji = '<img itemscope="" itemtype="http://schema.skype.com/Emoji" itemid="smile" src="https://statics.teams.cdn.office.net/smile/20_f.png" alt="🙂">';
+    const result = parseMessageContent(`<p>hi ${emoji} <img src="https://example.com/x.png"></p>`);
+    expect(result.content).toBe('hi');
+    expect(result.images).toBeUndefined();
+  });
+
+  it('returns links as before and no images field for plain text', () => {
+    expect(parseMessageContent('see <a href="https://a.com">A</a>')).toEqual({
+      content: 'see A',
+      links: [{ url: 'https://a.com', text: 'A' }],
+    });
   });
 });

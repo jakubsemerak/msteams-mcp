@@ -13,7 +13,7 @@
  * - parsers-reactions: Emoji reaction parsing from raw messages
  */
 
-export { extractLinks, stripHtml, escapeHtmlChars, sanitizeLinkUrl, type ExtractedLink } from './parsers-html.js';
+export { extractLinks, stripHtml, parseMessageContent, escapeHtmlChars, sanitizeLinkUrl, type ExtractedLink, type InlineImageRef } from './parsers-html.js';
 export { markdownToTeamsHtml, hasMarkdownFormatting } from './parsers-markdown.js';
 export {
   getConversationType,

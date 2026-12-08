@@ -30,6 +30,7 @@ import { getFavorites } from './api/csa-api.js';
 
 // Tool registry
 import { getToolDefinitions, invokeTool } from './tools/registry.js';
+import type { ToolImage } from './tools/index.js';
 
 // Types
 import { ErrorCode, createError, type McpError } from './types/errors.js';
@@ -72,13 +73,14 @@ export class TeamsServer {
   /**
    * Returns a standard MCP success response.
    */
-  private formatSuccess(data: Record<string, unknown>) {
+  private formatSuccess(data: Record<string, unknown>, images: ToolImage[] = []) {
     return {
       content: [
         {
           type: 'text' as const,
           text: JSON.stringify({ success: true, ...data }, null, 2),
         },
+        ...images.map(image => ({ type: 'image' as const, data: image.data, mimeType: image.mimeType })),
       ],
     };
   }
@@ -210,7 +212,7 @@ export class TeamsServer {
         const result = await invokeTool(name, args);
 
         if (result.success) {
-          return this.formatSuccess(result.data);
+          return this.formatSuccess(result.data, result.images);
         }
 
         // Auto-login retry for auth errors (skip for login/status tools themselves)
@@ -224,7 +226,7 @@ export class TeamsServer {
             log.info('auto-login', 'Re-authentication succeeded, retrying tool...');
             const retryResult = await invokeTool(name, args);
             if (retryResult.success) {
-              return this.formatSuccess(retryResult.data);
+              return this.formatSuccess(retryResult.data, retryResult.images);
             }
             // Retry also failed after successful re-auth — log for diagnostics
             log.error('auto-login', `Retry failed after successful re-authentication: ${retryResult.error.message}`);

@@ -2,10 +2,47 @@
  * HTML parsing and escaping utilities.
  */
 
-import type { ExtractedLink } from '../types/teams.js';
+import type { ExtractedLink, InlineImageRef } from '../types/teams.js';
 
 // Re-export ExtractedLink so existing imports from parsers.ts continue to work
-export type { ExtractedLink };
+export type { ExtractedLink, InlineImageRef };
+
+const AMS_IMAGE_ITEMTYPE = 'http://schema.skype.com/AMSImage';
+
+function htmlAttribute(tag: string, name: string): string | undefined {
+  const match = tag.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i'));
+  const value = match?.[1] ?? match?.[2];
+  return value === undefined ? undefined : decodeHtmlEntities(value);
+}
+
+function positiveInt(value: string | undefined): number | undefined {
+  const n = value === undefined ? NaN : Number(value);
+  return Number.isInteger(n) && n > 0 ? n : undefined;
+}
+
+/**
+ * Message text with an `[image N]` marker where each pasted image sat, plus the
+ * links and pasted images (AMSImage tags; emoji and other images are ignored).
+ */
+export function parseMessageContent(html: string): { content: string; links?: ExtractedLink[]; images?: InlineImageRef[] } {
+  const images: InlineImageRef[] = [];
+  const marked = html.replace(/<img\b[^>]*>/gi, tag => {
+    const url = htmlAttribute(tag, 'src');
+    if (htmlAttribute(tag, 'itemtype') !== AMS_IMAGE_ITEMTYPE || !url) return tag;
+    const id = htmlAttribute(tag, 'itemid');
+    const width = positiveInt(htmlAttribute(tag, 'width'));
+    const height = positiveInt(htmlAttribute(tag, 'height'));
+    const alt = htmlAttribute(tag, 'alt');
+    images.push({ url, ...(id && { id }), ...(width && { width }), ...(height && { height }), ...(alt && { alt }) });
+    return ` [image ${images.length}] `;
+  });
+  const links = extractLinks(html);
+  return {
+    content: stripHtml(marked),
+    ...(links.length > 0 && { links }),
+    ...(images.length > 0 && { images }),
+  };
+}
 
 /**
  * Extracts links from HTML content before stripping.

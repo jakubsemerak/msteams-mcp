@@ -1,6 +1,7 @@
 /**
- * File-related tool handlers: list files shared in a conversation, and
- * download a file (shared file or assignment attachment) via Microsoft Graph.
+ * File-related tool handlers: list files shared in a conversation, download a
+ * file (shared file or assignment attachment) via Microsoft Graph, and view an
+ * image pasted into a message.
  */
 
 import { z } from 'zod';
@@ -9,9 +10,11 @@ import type { RegisteredTool, ToolResult } from './index.js';
 import { handleApiResult } from './index.js';
 import { getSharedFiles } from '../api/files-api.js';
 import { downloadFile } from '../api/graph-files-api.js';
+import { getInlineImage } from '../api/ams-api.js';
 import {
   DEFAULT_FILES_PAGE_SIZE,
   MAX_FILES_PAGE_SIZE,
+  MAX_INLINE_IMAGE_BYTES,
 } from '../constants.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -27,6 +30,11 @@ export const GetSharedFilesInputSchema = z.object({
 export const DownloadFileInputSchema = z.object({
   url: z.string().url(),
   outputPath: z.string().min(1),
+});
+
+export const GetImageInputSchema = z.object({
+  url: z.string().min(1),
+  size: z.enum(['preview', 'full']).optional().default('preview'),
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -113,5 +121,38 @@ export const downloadFileTool: RegisteredTool<typeof DownloadFileInputSchema> = 
   handler: handleDownloadFile,
 };
 
+const getImageToolDefinition: Tool = {
+  name: 'teams_get_image',
+  description:
+    `View an image pasted into a Teams message. Messages from teams_get_thread, teams_get_message, teams_get_activity and teams_get_saved_messages list their pasted images in images (content marks each one as [image N]); pass an entry's url here to get the picture itself as image content you can look at, plus its id, type, pixel size and byte size. size "preview" (default) is the ~800px JPEG Teams shows in the chat, enough to read text in screenshots; "full" is the original upload, often a PNG over 1 MB (max ${MAX_INLINE_IMAGE_BYTES / 1024 / 1024} MB). Only Teams image-service URLs are accepted. Access follows the conversation: an image from a chat you are not in is refused. Files attached to a message are not pasted images: use teams_get_shared_files and teams_download_file for those.`,
+  inputSchema: {
+    type: 'object',
+    properties: {
+      url: { type: 'string', description: "The url of an entry in a message's images (a Teams image-service view URL)." },
+      size: { type: 'string', enum: ['preview', 'full'], description: 'preview (default, ~800px JPEG) or full (original upload).' },
+    },
+    required: ['url'],
+  },
+};
+
+async function handleGetImage(
+  input: z.infer<typeof GetImageInputSchema>
+): Promise<ToolResult> {
+  const result = await getInlineImage(input.url, input.size);
+  if (!result.ok) return { success: false, error: result.error };
+  const { bytes, ...meta } = result.value;
+  return {
+    success: true,
+    data: { ...meta, sizeBytes: bytes.byteLength },
+    images: [{ data: Buffer.from(bytes).toString('base64'), mimeType: meta.mimeType }],
+  };
+}
+
+export const getImageTool: RegisteredTool<typeof GetImageInputSchema> = {
+  definition: getImageToolDefinition,
+  schema: GetImageInputSchema,
+  handler: handleGetImage,
+};
+
 /** All file-related tools. */
-export const fileTools = [getSharedFilesTool, downloadFileTool];
+export const fileTools = [getSharedFilesTool, downloadFileTool, getImageTool];

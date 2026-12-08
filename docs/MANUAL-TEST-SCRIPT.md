@@ -64,6 +64,7 @@ This is a test script for verifying all MCP tools work correctly before release.
 |------|---------|
 | `teams_get_shared_files` | Get files/links shared in a conversation (channels, chats, meetings) |
 | `teams_download_file` | Download a shared file's webUrl or an assignment attachment's fileUrl to a local path |
+| `teams_get_image` | View an image pasted into a message, from the url in the message's images |
 
 ### Calendar & Meetings
 | Tool | Purpose |
@@ -188,6 +189,15 @@ When reading channel messages with `teams_get_thread`:
 3. Use skipToken from response to paginate if there are more files
 4. teams_download_file url="<a File item's webUrl>" outputPath="/tmp/file.docx" → saved file with size and SHA-256
 5. Repeat step 4 with the same outputPath → must fail (never overwrites)
+```
+
+### View an image pasted into a message
+```
+1. Paste a screenshot into a chat with some text, then teams_get_thread conversationId="..."
+   → the message's content has [image 1] where the picture sat, and images lists its url, width and height
+2. teams_get_image url="<images[0].url>" → the picture as image content (preview JPEG, ~800px)
+3. teams_get_image url="<images[0].url>" size="full" → the original upload
+4. teams_get_image url="https://example.com/x.png" → INVALID_INPUT, no request is sent
 ```
 
 ### Search emails

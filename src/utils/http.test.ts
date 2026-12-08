@@ -34,6 +34,17 @@ describe('httpRequest', () => {
     }
   });
 
+  it('returns raw bytes when asked for a binary body', async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      new Response(new Uint8Array([0xff, 0xd8, 0xff]), { status: 200, headers: { 'Content-Type': 'image/jpeg' } })
+    );
+
+    const result = await httpRequest<Uint8Array>('https://api.example.com/img', { responseType: 'binary' });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(Array.from(result.value.data)).toEqual([0xff, 0xd8, 0xff]);
+  });
+
   it('returns error on HTTP 400', async () => {
     vi.mocked(fetch).mockResolvedValue(
       new Response('Bad Request', { status: 400 })

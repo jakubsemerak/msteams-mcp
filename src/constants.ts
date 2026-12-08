@@ -270,6 +270,12 @@ export const INLINE_IMAGE_MAX_HEIGHT = 250;
 /** Maximum inline images in one message. */
 export const MAX_INLINE_IMAGES = 10;
 
+/** AMS views of a pasted image: preview is the ~800px JPEG Teams shows inline, full is the original upload. */
+export const INLINE_IMAGE_VIEWS = { preview: 'imgo', full: 'imgpsh_fullsize_anim' } as const;
+
+/** Largest pasted image returned to the agent; MCP clients reject bigger image content. */
+export const MAX_INLINE_IMAGE_BYTES = 5 * 1024 * 1024;
+
 /**
  * Teams web hosts, in the order a session's origins should be preferred.
  *

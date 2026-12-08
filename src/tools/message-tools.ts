@@ -488,7 +488,7 @@ const getFollowedThreadsToolDefinition: Tool = {
 
 const getMessageToolDefinition: Tool = {
   name: 'teams_get_message',
-  description: 'Get a single message by ID with full content. Works for messages of any age - no retention limit. Includes reactions (individual reactors) and reactionSummary (counts per emoji) when present. Use this to resolve truncated search results, saved message stubs, or retrieve any specific message when you have the conversationId and messageId.',
+  description: 'Get a single message by ID with full content. Works for messages of any age - no retention limit. Includes reactions (individual reactors) and reactionSummary (counts per emoji) when present. Images pasted into a message are listed in its images and marked [image N] in content; view one with teams_get_image. Use this to resolve truncated search results, saved message stubs, or retrieve any specific message when you have the conversationId and messageId.',
   inputSchema: {
     type: 'object',
     properties: {

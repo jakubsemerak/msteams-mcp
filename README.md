@@ -222,11 +222,14 @@ See [CLI Usage](#cli-usage) for commands, or run `msteams` for the command list.
 | ------------------------ | ------------------------------------------------------------------ |
 | `teams_get_shared_files` | Get files and links shared in a conversation (supports pagination) |
 | `teams_download_file`    | Download a shared file or assignment attachment to a local path    |
+| `teams_get_image`        | View an image pasted into a message                                |
 
 
 `teams_get_shared_files` returns both files (name, extension, URL, size) and links (URL, title), along with who shared each item. Works for channels, group chats, 1:1 chats, and meeting chats.
 
 `teams_download_file` takes a file's `webUrl` from `teams_get_shared_files`, or an attachment's `fileUrl` from `teams_get_assignment`. It downloads through Microsoft Graph using the Teams client's own access, so no extra sign-in is needed. Files stream straight to disk, never overwrite an existing file, and are removed if the download fails part-way. Links and Microsoft Forms aren't files and can't be downloaded.
+
+Images pasted into messages are listed in each message's `images` (with an `[image N]` marker in `content`) by `teams_get_thread`, `teams_get_message`, `teams_get_activity` and `teams_get_saved_messages`. `teams_get_image` takes an entry's `url` and returns the picture as MCP image content the assistant can look at: the ~800px preview Teams shows by default, or the original with `size: "full"`. Only Teams image-service URLs are accepted.
 
 ### Assignments (education tenants only)
 

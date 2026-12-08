@@ -21,6 +21,8 @@ export interface HttpOptions extends Omit<RequestInit, 'signal'> {
   retryBaseDelayMs?: number;
   /** Maximum delay between retries in ms (default: 10000). */
   retryMaxDelayMs?: number;
+  /** 'binary' returns the body as a Uint8Array instead of JSON or text. */
+  responseType?: 'binary';
 }
 
 /** Successful HTTP response. */
@@ -45,6 +47,7 @@ export async function httpRequest<T = unknown>(
     maxRetries = 3,
     retryBaseDelayMs = 1000,
     retryMaxDelayMs = 10000,
+    responseType,
     ...fetchOptions
   } = options;
 
@@ -62,7 +65,7 @@ export async function httpRequest<T = unknown>(
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
-      const result = await fetchWithTimeout<T>(url, fetchOptions, timeoutMs);
+      const result = await fetchWithTimeout<T>(url, fetchOptions, timeoutMs, responseType);
       
       if (result.ok) {
         return result;
@@ -117,7 +120,8 @@ export async function httpRequest<T = unknown>(
 async function fetchWithTimeout<T>(
   url: string,
   options: RequestInit,
-  timeoutMs: number
+  timeoutMs: number,
+  responseType?: 'binary'
 ): Promise<Result<HttpResponse<T>>> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -146,7 +150,9 @@ async function fetchWithTimeout<T>(
     const contentType = response.headers.get('content-type') || '';
     let data: T;
     
-    if (contentType.includes('application/json')) {
+    if (responseType === 'binary') {
+      data = new Uint8Array(await response.arrayBuffer()) as unknown as T;
+    } else if (contentType.includes('application/json')) {
       const text = await response.text();
       data = text ? JSON.parse(text) as T : {} as T;
     } else {
